@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><title>StudyPanda</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<style>
+#stage{position:relative;background:#000;border-radius:20px;overflow:hidden;width:100%;aspect-ratio:16/9;touch-action:none;border:1px solid var(--line)}
+#stage:fullscreen{border-radius:0;aspect-ratio:auto;border:0}
+#v{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:0 0;pointer-events:none}
+#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9ab;text-align:center;padding:20px;pointer-events:none}
+.bar{display:flex;flex-direction:column;gap:10px;margin-top:12px}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+input[type=range]{width:100%;accent-color:var(--acc)}
+select{padding:10px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit}
+</style></head><body><div class="wrap">
+<div class="top"><div class="logo">🐼</div><div class="brand">Study<b>Panda</b></div></div>
+<h2 id="vt"></h2>
+<div id="stage"><video id="v" playsinline webkit-playsinline controlslist="nodownload noremoteplayback" disablepictureinpicture disableremoteplayback></video><div id="msg">Loading…</div></div>
+<div class="card bar">
+<input id="seek" type="range" min="0" max="1000" value="0">
+<div class="row"><button id="pp" class="p">▶</button><button id="b10">⏪ 10</button><button id="f10">10 ⏩</button><span class="t" id="time">0:00 / 0:00</span></div>
+<div class="row"><select id="spd"><option value="0.5">0.5x</option><option value="0.75">0.75x</option><option value="1" selected>1x</option><option value="1.25">1.25x</option><option value="1.5">1.5x</option><option value="2">2x</option></select>
+<button id="zo">🔍 −</button><button id="zi">🔍 +</button><button id="zr">Reset</button><span class="t" id="zl">100%</span><button id="fs" style="margin-left:auto">⛶</button></div>
+<div class="t">Zoom ke liye pinch karein, phir ungli se kheenchkar idhar-udhar karein.</div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),v=$('v'),stage=$('stage');let scale=1,tx=0,ty=0;
+document.addEventListener('contextmenu',e=>e.preventDefault());document.addEventListener('dragstart',e=>e.preventDefault());
+const fmt=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),c=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(c).padStart(2,'0')};
+$('pp').onclick=()=>v.paused?v.play():v.pause();v.onplay=()=>$('pp').textContent='⏸';v.onpause=()=>$('pp').textContent='▶';
+$('b10').onclick=()=>v.currentTime-=10;$('f10').onclick=()=>v.currentTime+=10;$('spd').onchange=e=>v.playbackRate=+e.target.value;
+let drag=false;v.ontimeupdate=()=>{if(!drag&&v.duration)$('seek').value=v.currentTime/v.duration*1000;$('time').textContent=fmt(v.currentTime)+' / '+fmt(v.duration)};
+$('seek').oninput=e=>{drag=true;if(v.duration)v.currentTime=e.target.value/1000*v.duration};$('seek').onchange=()=>drag=false;
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():(stage.requestFullscreen||stage.webkitRequestFullscreen).call(stage)};
+v.onerror=()=>{$('msg').style.display='flex';$('msg').textContent='Video nahi chal paya.'};v.onloadeddata=()=>$('msg').style.display='none';
+function apply(){const w=stage.clientWidth,h=stage.clientHeight;tx=Math.min(0,Math.max(w-w*scale,tx));ty=Math.min(0,Math.max(h-h*scale,ty));v.style.transform=`translate(${tx}px,${ty}px) scale(${scale})`;$('zl').textContent=Math.round(scale*100)+'%'}
+function zoomAt(f,cx,cy){const ns=Math.min(6,Math.max(1,scale*f));tx=cx-(cx-tx)*ns/scale;ty=cy-(cy-ty)*ns/scale;scale=ns;apply()}
+$('zi').onclick=()=>zoomAt(1.25,stage.clientWidth/2,stage.clientHeight/2);$('zo').onclick=()=>zoomAt(.8,stage.clientWidth/2,stage.clientHeight/2);$('zr').onclick=()=>{scale=1;tx=ty=0;apply()};
+stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.deltaY<0?1.1:.9,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+const ptrs=new Map();let lastD=0,moved=false;
+stage.addEventListener('pointerdown',e=>{stage.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);moved=false;lastD=0});
+stage.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;const p=ptrs.get(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),r=stage.getBoundingClientRect();if(lastD)zoomAt(d/lastD,(a[0]+b[0])/2-r.left,(a[1]+b[1])/2-r.top);lastD=d;moved=true}
+ else if(scale>1){tx+=e.clientX-p[0];ty+=e.clientY-p[1];apply();moved=true}});
+stage.addEventListener('pointerup',e=>{if(ptrs.size===1&&!moved)v.paused?v.play():v.pause();ptrs.delete(e.pointerId);lastD=0});
+stage.addEventListener('pointercancel',e=>{ptrs.delete(e.pointerId);lastD=0});addEventListener('resize',apply);
+document.addEventListener('fullscreenchange',()=>setTimeout(apply,100));
+(async()=>{const id=location.pathname.split('/').pop();
+ try{const r=await fetch('/api/info/'+id);if(!r.ok)throw 0;const d=await r.json();$('vt').textContent=d.title;document.title=d.title;v.src='/stream/'+id+'?t='+d.token;v.play().catch(()=>{})}
+ catch(e){$('msg').textContent='Yeh video nahi mila.'}})();
+</script></body></html>

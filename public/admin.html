@@ -1,0 +1,51 @@
+<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><title>StudyPanda Admin</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
+<div class="top"><div class="logo">🐼</div><div class="brand">Study<b>Panda</b></div></div>
+
+<div id="login" class="card hide"><h2>Admin login</h2>
+<input type="password" id="pw" placeholder="Password"><br><br><button class="p" id="lg" style="width:100%">Login</button></div>
+
+<div id="app" class="hide">
+<div class="card"><h2>Naya video upload karein</h2>
+<input type="text" id="title" placeholder="Video ka naam">
+<label class="drop"><span id="dzt">📁 <b>Video chunein</b> (kitni bhi badi file)</span><input id="file" type="file" accept="video/*" hidden></label>
+<div class="prog" id="pg"><i id="bar"></i></div>
+<button class="p" id="up" style="width:100%">⬆ Upload karein</button></div>
+<div class="card"><h2>Aapke videos</h2><div id="list" class="muted">Abhi koi video nahi</div></div>
+</div></div><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1900)};
+const mb=n=>n>1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB';
+async function init(){const r=await (await fetch('/api/me')).json();$('login').classList.toggle('hide',r.admin);$('app').classList.toggle('hide',!r.admin);if(r.admin)load()}
+$('lg').onclick=async()=>{const r=await fetch('/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});r.ok?init():toast('Galat password')};
+async function load(){
+  const vs=await (await fetch('/api/videos')).json(),L=$('list');L.innerHTML='';
+  if(!vs.length){L.textContent='Abhi koi video nahi';return}
+  vs.forEach(v=>{
+    const d=document.createElement('div');d.className='item';
+    d.innerHTML='<div class="n"><b></b><span class="t"></span></div><button class="p cp">🔗 Link</button><button class="op">▶</button><button class="dl">🗑</button>';
+    d.querySelector('b').textContent=v.title;d.querySelector('.t').textContent=mb(v.size);
+    const link=location.origin+'/v/'+v.id;
+    d.querySelector('.cp').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copy ho gaya ✓')}catch(e){prompt('Link copy karein',link)}};
+    d.querySelector('.op').onclick=()=>window.open(link,'_blank');
+    const del=d.querySelector('.dl');let a=false;
+    del.onclick=async()=>{if(!a){a=true;del.textContent='Pakka?';setTimeout(()=>{a=false;del.textContent='🗑'},3000);return}await fetch('/api/videos/'+v.id,{method:'DELETE'});load()};
+    L.appendChild(d)});
+}
+$('file').onchange=e=>{const f=e.target.files[0];if(f){$('dzt').textContent='✅ '+f.name+' ('+mb(f.size)+')';if(!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'')}};
+$('up').onclick=()=>{
+  const f=$('file').files[0],t=$('title').value.trim();
+  if(!f)return toast('Pehle video chunein');if(!t)return toast('Video ka naam likhein');
+  const x=new XMLHttpRequest();x.open('PUT','/api/upload?title='+encodeURIComponent(t)+'&type='+encodeURIComponent(f.type||'video/mp4'));
+  $('pg').style.display='block';$('up').disabled=true;
+  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('bar').style.width=p+'%';$('up').textContent='Upload ho raha hai… '+p+'%'}};
+  x.onload=()=>{$('up').disabled=false;$('up').textContent='⬆ Upload karein';$('pg').style.display='none';
+    if(x.status===200){toast('Upload ho gaya ✓');$('file').value='';$('title').value='';$('dzt').innerHTML='📁 <b>Video chunein</b> (kitni bhi badi file)';load()}else toast('Upload fail hua')};
+  x.onerror=()=>{$('up').disabled=false;$('up').textContent='⬆ Upload karein';toast('Network error')};
+  x.send(f);
+};
+init();
+</script></body></html>
