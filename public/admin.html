@@ -1,51 +1,70 @@
-<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><title>StudyPanda Admin</title>
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>StudyPanda Admin</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="/style.css"></head><body><div class="wrap">
-<div class="top"><div class="logo">🐼</div><div class="brand">Study<b>Panda</b></div></div>
-
-<div id="login" class="card hide"><h2>Admin login</h2>
+<div class="top"><div class="logo">SP</div><div class="brand">Study<b>Panda</b></div></div>
+<div id="login" class="card hide" style="max-width:420px"><h2>Admin login</h2>
 <input type="password" id="pw" placeholder="Password"><br><br><button class="p" id="lg" style="width:100%">Login</button></div>
-
 <div id="app" class="hide">
-<div class="card"><h2>Naya video upload karein</h2>
-<input type="text" id="title" placeholder="Video ka naam">
-<label class="drop"><span id="dzt">📁 <b>Video chunein</b> (kitni bhi badi file)</span><input id="file" type="file" accept="video/*" hidden></label>
-<div class="prog" id="pg"><i id="bar"></i></div>
-<button class="p" id="up" style="width:100%">⬆ Upload karein</button></div>
-<div class="card"><h2>Aapke videos</h2><div id="list" class="muted">Abhi koi video nahi</div></div>
+<div class="card"><h2>Upload a new video</h2>
+<input type="text" id="title" placeholder="Video title">
+<label class="drop"><span id="dzt"><b>Choose a video</b> (any file size)</span><input id="file" type="file" accept="video/*,.mkv" hidden></label>
+<div class="prog" id="pg"><i id="bar"></i></div><div class="t" id="ps" style="margin-bottom:10px"></div>
+<button class="p" id="up" style="width:100%">Upload</button></div>
+<div class="card"><h2>Your videos</h2><div id="list" class="muted">No videos yet</div></div>
 </div></div><div id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
-const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1900)};
+const toast=t=>{const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2000)};
 const mb=n=>n>1073741824?(n/1073741824).toFixed(2)+' GB':(n/1048576).toFixed(1)+' MB';
+let hasProc=false;
 async function init(){const r=await (await fetch('/api/me')).json();$('login').classList.toggle('hide',r.admin);$('app').classList.toggle('hide',!r.admin);if(r.admin)load()}
-$('lg').onclick=async()=>{const r=await fetch('/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});r.ok?init():toast('Galat password')};
+$('lg').onclick=async()=>{const r=await fetch('/api/login',{method:'POST',body:JSON.stringify({password:$('pw').value})});r.ok?init():toast('Incorrect password')};
 async function load(){
-  const vs=await (await fetch('/api/videos')).json(),L=$('list');L.innerHTML='';
-  if(!vs.length){L.textContent='Abhi koi video nahi';return}
+  const vs=await (await fetch('/api/videos')).json(),L=$('list');L.innerHTML='';hasProc=vs.some(v=>v.status==='processing');
+  if(!vs.length){L.textContent='No videos yet';return}
   vs.forEach(v=>{
-    const d=document.createElement('div');d.className='item';
-    d.innerHTML='<div class="n"><b></b><span class="t"></span></div><button class="p cp">🔗 Link</button><button class="op">▶</button><button class="dl">🗑</button>';
-    d.querySelector('b').textContent=v.title;d.querySelector('.t').textContent=mb(v.size);
+    const proc=v.status==='processing',d=document.createElement('div');d.className='item';
+    d.innerHTML='<div class="n"><b></b><span class="t"></span></div><button class="p cp">Copy link</button><button class="op">Open</button><button class="fx" title="Re-process the video for fast start and browser compatibility">Optimize</button><button class="dl">Delete</button>';
+    d.querySelector('b').textContent=v.title;
+    d.querySelector('.t').textContent=mb(v.size)+(proc?'  ·  Processing '+(v.progress||0)+'%':v.note==='no-ffmpeg'?'  ·  ffmpeg not found (deploy using the Dockerfile)':v.note==='process-failed'?'  ·  Processing failed':'');
     const link=location.origin+'/v/'+v.id;
-    d.querySelector('.cp').onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copy ho gaya ✓')}catch(e){prompt('Link copy karein',link)}};
+    const cp=d.querySelector('.cp');cp.disabled=proc;
+    cp.onclick=async()=>{try{await navigator.clipboard.writeText(link);toast('Link copied')}catch(e){prompt('Copy this link',link)}};
     d.querySelector('.op').onclick=()=>window.open(link,'_blank');
+    const fx=d.querySelector('.fx');fx.disabled=proc;fx.onclick=async()=>{await fetch('/api/videos/'+v.id+'/reprocess',{method:'POST'});toast('Optimization started');load()};
     const del=d.querySelector('.dl');let a=false;
-    del.onclick=async()=>{if(!a){a=true;del.textContent='Pakka?';setTimeout(()=>{a=false;del.textContent='🗑'},3000);return}await fetch('/api/videos/'+v.id,{method:'DELETE'});load()};
+    del.onclick=async()=>{if(!a){a=true;del.textContent='Sure?';setTimeout(()=>{a=false;del.textContent='Delete'},3000);return}await fetch('/api/videos/'+v.id,{method:'DELETE'});load()};
     L.appendChild(d)});
 }
-$('file').onchange=e=>{const f=e.target.files[0];if(f){$('dzt').textContent='✅ '+f.name+' ('+mb(f.size)+')';if(!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'')}};
-$('up').onclick=()=>{
+setInterval(()=>{if(hasProc)load()},3000);
+$('file').onchange=e=>{const f=e.target.files[0];if(f){$('dzt').textContent=f.name+' ('+mb(f.size)+')';if(!$('title').value)$('title').value=f.name.replace(/\.[^.]+$/,'')}};
+
+async function upload(f,title){
+  const key='up:'+f.name+f.size+f.lastModified;let id=null,CH,got=new Set();
+  try{id=localStorage.getItem(key)}catch(e){}
+  if(id){const r=await fetch('/api/upload/status?id='+id);if(r.ok){const d=await r.json();got=new Set(d.got);CH=d.CH}else id=null}
+  if(!id){const r=await fetch('/api/upload/init',{method:'POST',body:JSON.stringify({title,type:f.type,size:f.size})});if(!r.ok)throw 0;const d=await r.json();id=d.id;CH=d.CH;try{localStorage.setItem(key,id)}catch(e){}}
+  const n=Math.ceil(f.size/CH),len=i=>Math.min(CH,f.size-i*CH),q=[],fl={};let doneB=0;
+  for(let i=0;i<n;i++)got.has(i)?doneB+=len(i):q.push(i);
+  const send=i=>new Promise((ok,no)=>{const x=new XMLHttpRequest();x.open('PUT',`/api/upload/chunk?id=${id}&i=${i}`);x.upload.onprogress=e=>fl[i]=e.loaded;x.onload=()=>x.status===200?ok():no();x.onerror=no;x.send(f.slice(i*CH,i*CH+len(i)))});
+  async function worker(){while(q.length){const i=q.shift();for(let t=0;;t++){try{await send(i);doneB+=len(i);delete fl[i];break}catch(e){fl[i]=0;if(t>=5)throw e;await new Promise(r=>setTimeout(r,1500*(t+1)))}}}}
+  let lastB=doneB,lastT=Date.now(),spd=0;
+  const tick=setInterval(()=>{const tot=doneB+Object.values(fl).reduce((a,b)=>a+b,0),now=Date.now();
+    spd=spd*.6+((tot-lastB)/((now-lastT)/1000))*.4;lastB=tot;lastT=now;
+    const p=Math.round(tot/f.size*100),eta=spd>0?Math.round((f.size-tot)/spd):0;
+    $('bar').style.width=p+'%';$('ps').textContent=p+'%  ·  '+mb(spd)+'/s'+(eta?'  ·  '+(eta>90?Math.round(eta/60)+' min':eta+' sec')+' left':'')},700);
+  try{await Promise.all([worker(),worker(),worker(),worker()])}finally{clearInterval(tick)}
+  const r=await fetch('/api/upload/finish?id='+id,{method:'POST'});if(!r.ok)throw 0;
+  try{localStorage.removeItem(key)}catch(e){}
+}
+$('up').onclick=async()=>{
   const f=$('file').files[0],t=$('title').value.trim();
-  if(!f)return toast('Pehle video chunein');if(!t)return toast('Video ka naam likhein');
-  const x=new XMLHttpRequest();x.open('PUT','/api/upload?title='+encodeURIComponent(t)+'&type='+encodeURIComponent(f.type||'video/mp4'));
-  $('pg').style.display='block';$('up').disabled=true;
-  x.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded/e.total*100);$('bar').style.width=p+'%';$('up').textContent='Upload ho raha hai… '+p+'%'}};
-  x.onload=()=>{$('up').disabled=false;$('up').textContent='⬆ Upload karein';$('pg').style.display='none';
-    if(x.status===200){toast('Upload ho gaya ✓');$('file').value='';$('title').value='';$('dzt').innerHTML='📁 <b>Video chunein</b> (kitni bhi badi file)';load()}else toast('Upload fail hua')};
-  x.onerror=()=>{$('up').disabled=false;$('up').textContent='⬆ Upload karein';toast('Network error')};
-  x.send(f);
+  if(!f)return toast('Choose a video first');if(!t)return toast('Enter a video title');
+  $('pg').style.display='block';$('up').disabled=true;$('up').textContent='Uploading...';
+  try{await upload(f,t);toast('Upload complete. Processing now');$('file').value='';$('title').value='';$('dzt').innerHTML='<b>Choose a video</b> (any file size)';load()}
+  catch(e){toast('Upload interrupted. Choose the same file and press Upload to resume.')}
+  $('up').disabled=false;$('up').textContent='Upload';$('pg').style.display='none';$('ps').textContent='';$('bar').style.width='0';
 };
 init();
 </script></body></html>
