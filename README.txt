@@ -1,12 +1,16 @@
-StudyPanda Videos - chalane ka tareeka
+StudyPanda Videos - setup
 
-1) Node.js 18+ wale server par yeh folder daalein.
-2) ADMIN_PASSWORD set karke chalayein:
-      ADMIN_PASSWORD=apna-password node server.js
-3) Admin page:   http://SERVER/admin
-   Video upload karein -> "Link" dabayein -> kisi ko bhi bhejein.
-   Link kholte hi video play hota hai (login ki zaroorat nahi).
+Deploy this folder on a host such as Railway, Render or a VPS.
+Use the included Dockerfile: it installs ffmpeg automatically, which is required.
+Create a Volume/Disk and mount it at /data, otherwise videos are lost on restart.
 
-Videos ./data folder me save hote hain (DATA_DIR se badal sakte hain).
-Hosting par disk/volume jodna zaroori hai, warna restart par video ud jayenge.
-Cloudflare ke proxy (orange cloud) ke peeche mat rakhein: badi upload block hoti hai.
+Environment variable: ADMIN_PASSWORD=your-password
+
+Admin: https://your-site/admin
+  Choose a video and press Upload. Uploads are sent in chunks; if the connection
+  drops, choose the same file and press Upload again to resume.
+  After upload the video is processed automatically (fast start + browser-friendly format).
+  "Copy link" becomes available once processing reaches 100%.
+  For older videos, press "Optimize".
+
+Optional: add ?w=Name to a share link to show a moving watermark with that name.
